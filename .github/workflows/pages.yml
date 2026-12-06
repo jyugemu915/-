@@ -29,7 +29,7 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           mkdir -p _site
-          cp index.html app.js style.css _site/
+          cp -r index.html app.js style.css manifest.webmanifest icons _site/
           node -e 'const c={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:process.env.SUPABASE_KEY};if(!c.SUPABASE_URL||!c.SUPABASE_PUBLISHABLE_KEY){console.error("secrets missing");process.exit(1)}require("fs").writeFileSync("_site/config.js","window.APP_CONFIG="+JSON.stringify(c)+";\n")'
 
       - uses: actions/configure-pages@v5
