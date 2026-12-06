@@ -221,6 +221,30 @@ async function upload(itemId, name, blob, contentType) {
   return path;
 }
 
+// ---------- Claudeで説明書を探す ----------
+function claudePrompt({ name, maker, model }) {
+  return [
+    '次の製品の、メーカー公式の取扱説明書（PDF）のURLを探してください。',
+    ...[maker && `メーカー：${maker}`, model && `型番：${model}`, name && `品名：${name}`].filter(Boolean),
+    '',
+    '・メーカー公式サイトにあるPDFへの直接リンクを優先してください',
+    '・見つかったURLを、回答の1行目にURLだけで書いてください',
+    '・複数の型番で共通の説明書なら、その旨も教えてください',
+    '・見つからなければ、説明書が載っていそうな公式のページを教えてください',
+  ].join('\n');
+}
+
+function openClaudeSearch(info) {
+  const text = claudePrompt(info);
+  // iPhoneでは await を挟むとタップ扱いが切れて新しいタブが開かないので、待たずに続ける
+  // 入力欄に入らなかったときのために、質問文をコピーしておく
+  navigator.clipboard?.writeText(text).catch(() => {});
+  window.open(`https://claude.ai/new?q=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  toast('Claudeを開きました。質問文が入っていなければ、貼り付けて送ってください', 6000);
+}
+
+const firstUrl = (text) => (String(text).match(/https?:\/\/[^\s<>"'）)\]」]+/) || [''])[0];
+
 // ---------- 共通の部品 ----------
 function topbar({ search = '', title = true } = {}) {
   const editing = isEditing();
@@ -451,7 +475,9 @@ async function renderItem(id) {
         ${urls[it.photo_path] ? `<img class="photo" src="${esc(urls[it.photo_path])}" alt="${esc(it.name)}の写真">` : `<div class="photo">写真はありません</div>`}
         ${manualUrl ? `<a class="big-btn" href="${esc(manualUrl)}" target="_blank" rel="noopener">${I.book}説明書を開く</a>` : ''}
         ${scans.map((a, i) => `<a class="big-btn ${manualUrl || i > 0 ? 'sub' : ''}" href="${esc(urls[a.storage_path] || '#')}" target="_blank" rel="noopener">${I.book}スキャンした説明書${scans.length > 1 ? ` ${i + 1}` : ''}を開く</a>`).join('')}
-        ${!manualUrl && !scans.length ? '<p class="empty">説明書はまだ登録されていません</p>' : ''}
+        ${!manualUrl && !scans.length ? `<p class="empty">説明書はまだ登録されていません</p>
+          ${it.model_number || it.maker ? `<button class="big-btn sub" id="claudeBtn">${I.search}Claudeで説明書を探す</button>
+          <p class="hint">見つかったURLは、編集画面の「説明書」に貼り付けて保存します。</p>` : ''}` : ''}
         <div class="box">
           <dl class="facts">
             ${it.maker ? `<dt>メーカー</dt><dd>${esc(it.maker)}</dd>` : ''}
@@ -483,6 +509,7 @@ async function renderItem(id) {
   </div>`;
   bindTopbar();
   $('#delBtn')?.addEventListener('click', () => deleteItem(it));
+  $('#claudeBtn')?.addEventListener('click', () => openClaudeSearch({ name: it.name, maker: it.maker, model: it.model_number }));
 }
 
 async function deleteItem(it) {
@@ -604,7 +631,12 @@ async function renderForm(id, params) {
           <button type="button" class="chip" data-v="scan" aria-pressed="${state.manualMode === 'scan'}">紙の説明書をスキャン</button>
         </div>
         <div id="m_url" ${state.manualMode === 'url' ? '' : 'hidden'} style="margin-top:6px">
-          <input class="input" type="url" id="f_url" value="${esc(it.manual_url || '')}" placeholder="https://…（メーカーサイトのPDFのアドレス）" inputmode="url">
+          <div style="display:flex;gap:8px">
+            <input class="input" type="url" id="f_url" value="${esc(it.manual_url || '')}" placeholder="https://…（メーカーサイトのPDFのアドレス）" inputmode="url" style="flex:1;min-width:0">
+            <button type="button" class="pill" id="pasteUrl" style="flex:none">貼り付け</button>
+          </div>
+          <button type="button" class="pill" id="claudeSearch" style="margin-top:8px">${I.search}Claudeで説明書を探す</button>
+          <p class="hint" style="margin-top:6px">型番（またはメーカー）を入れてから押すと、Claudeが公式PDFを探します。答えをコピーして「貼り付け」を押すと、URLだけ取り出して入れます。</p>
           <p class="hint" style="margin-top:6px">公式PDFがあればリンクだけ保存します（容量を使いません）。</p>
         </div>
         <div id="m_scan" ${state.manualMode === 'scan' ? '' : 'hidden'} style="margin-top:6px;display:flex;flex-direction:column;gap:8px">
@@ -703,6 +735,25 @@ async function renderForm(id, params) {
     $('#m_scan').style.display = state.manualMode === 'scan' ? 'flex' : 'none';
   });
   if (state.manualMode !== 'scan') $('#m_scan').style.display = 'none';
+
+  // Claudeで探す・貼り付け
+  $('#claudeSearch').addEventListener('click', () => {
+    const info = { name: $('#f_name').value.trim(), maker: $('#f_maker').value.trim(), model: $('#f_model').value.trim() };
+    if (!info.model && !info.maker) { toast('先に型番かメーカーを入れてください'); $('#f_model').focus(); return; }
+    openClaudeSearch(info);
+  });
+  $('#pasteUrl').addEventListener('click', async () => {
+    try {
+      const url = firstUrl(await navigator.clipboard.readText());
+      if (url) { $('#f_url').value = url; toast('URLを入れました'); }
+      else toast('コピーした内容にURLが見つかりませんでした');
+    } catch { toast('貼り付けできませんでした。入力欄を長押しして貼り付けてください', 5000); }
+  });
+  $('#f_url').addEventListener('paste', (e) => {
+    const t = e.clipboardData?.getData('text') || '';
+    const url = firstUrl(t);
+    if (url && url !== t.trim()) { e.preventDefault(); $('#f_url').value = url; toast('URLだけ取り出して入れました'); }
+  });
 
   // メモ・消耗品の行
   $('#addMemo').addEventListener('click', () => { $('#memoList').insertAdjacentHTML('beforeend', memoRow()); $('#memoList .memo-row:last-child .memo-title').focus(); });
