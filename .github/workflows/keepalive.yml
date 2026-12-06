@@ -2,8 +2,8 @@ name: Supabase keepalive
 
 on:
   schedule:
-    - cron: "0 3 */3 * *"   # 3日おき、日本時間の正午ごろ
-  workflow_dispatch:         # Actionsタブから手動実行もできる
+    - cron: "0 3 */3 * *"
+  workflow_dispatch:
 
 jobs:
   ping:
@@ -13,8 +13,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          run: |
-          echo "URLの末尾: ${SUPABASE_URL: -15}"
-          curl -sS "$SUPABASE_URL/rest/v1/rooms?select=id&limit=1" \
-            -H "apikey: $SUPABASE_KEY" \
-            -w "\nHTTP %{http_code}\n"
+        run: |
+          echo "URL end: ${SUPABASE_URL: -15}"
+          curl -sS "$SUPABASE_URL/rest/v1/rooms?select=id&limit=1" -H "apikey: $SUPABASE_KEY" -w "\nHTTP %{http_code}\n"
