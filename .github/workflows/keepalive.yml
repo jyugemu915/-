@@ -14,5 +14,4 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          echo "URL end: ${SUPABASE_URL: -15}"
-          curl -sS "$SUPABASE_URL/rest/v1/rooms?select=id&limit=1" -H "apikey: $SUPABASE_KEY" -w "\nHTTP %{http_code}\n"
+          curl -fsS "$SUPABASE_URL/rest/v1/rooms?select=id&limit=1" -H "apikey: $SUPABASE_KEY" -o /dev/null -w "HTTP %{http_code}\n"
